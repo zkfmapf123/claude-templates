@@ -269,6 +269,36 @@ exit 0
 
 ---
 
+## 만약, supervisor.md 를 두어 여러 Agents들을 동작하게 하려면?
+
+- 이때 agents/*.md 파일은 필수적으로 필요
+- frontmatter가 핵심 요소로 적용되어야 함
+
+```sh
+---
+name: supervisor
+description: 한 줄 설명 — 이게 에이전트 선택 기준이 됨
+tools:
+  - Read
+  - Write
+  - Edit
+  - Glob
+  - Grep
+  - Bash
+  - Agent    # ← 이게 있어야 다른 에이전트를 호출할 수 있음
+model: opus   # supervisor는 판단력이 중요하므로 opus 권장
+---
+```
+
+- <b>tools:Agents supervisoer 에만 필수</b>, 이게 없으면 하위에이전트들 호출 불가
+
+```sh
+  |- .claude/agents/
+    |- fe.md
+    |- be.md
+    |- supervisor.md ## .claude/agents/supervisor.md 파일 참조
+```
+
 ## 실제로 적용하려면
 
 ### 새 규칙 추가하고 싶을 때
