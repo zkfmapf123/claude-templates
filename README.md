@@ -10,6 +10,7 @@ Claude Code를 쓰다 보면 "이거 매번 같은 말 반복해야 하나?" 싶
 ├── CLAUDE.md                 # 모든 설정의 시작점
 ├── .mcp.json                 # Claude Code용 MCP 서버 설정
 ├── settings.local.json       # 권한 설정
+├── hooks/                    # "이 시점에 이 스크립트 실행해" 자동화
 ├── agents/                   # "너는 OO 전문가야" 역할 부여
 ├── rules/                    # "이 프로젝트에서는 이렇게 해" 규칙
 └── skills/                   # "이 작업은 이 절차대로 해" 자동화
@@ -125,6 +126,146 @@ Claude Code가 외부 리소스에 접근할 때 매번 허락을 구하면 번�
 ```
 
 위 설정은 "docs.example.com 문서는 물어보지 말고 바로 읽어"라는 뜻이다.
+
+---
+
+## hooks - 이벤트 기반 자동화
+
+**"Claude Code가 OO할 때 이 스크립트를 실행해"** 라는 자동화를 거는 곳이다.
+도구 실행 전후, 응답 완료 시점 등에 셸 스크립트를 자동 실행할 수 있다.
+
+### 주요 이벤트
+
+| 이벤트 | 언제 실행되나 | 차단 가능 |
+|--------|-------------|----------|
+| `PreToolUse` | 도구 실행 **전** | O (exit 2로 차단) |
+| `PostToolUse` | 도구 실행 **후** | O (다음 실행 거부) |
+| `Stop` | Claude 응답 완료 시 | O |
+| `Notification` | Claude가 사용자 주의를 요청할 때 | X |
+| `UserPromptSubmit` | 사용자가 프롬프트를 제출할 때 | O |
+| `SessionStart` | 세션 시작/재개 시 | X |
+
+### 설정 방법
+
+`settings.local.json` (또는 `settings.json`)에 추가한다:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".claude/hooks/protect-files.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- **matcher**: 대상 도구를 정규식으로 지정 (예: `Edit|Write`, `Bash`, `*`)
+- **type**: `command` (셸 스크립트), `prompt` (LLM 판단), `agent` (서브에이전트)
+
+### 스크립트 작성법
+
+hook 스크립트는 **stdin으로 JSON**을 받고, **exit code**로 결과를 알린다.
+
+```bash
+#!/bin/bash
+# .claude/hooks/protect-files.sh
+# 보호된 파일 수정 차단
+
+INPUT=$(cat)
+FILE_PATH=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty')
+
+PROTECTED=(".env" "package-lock.json")
+
+for pattern in "${PROTECTED[@]}"; do
+  if [[ "$FILE_PATH" == *"$pattern"* ]]; then
+    echo "차단: $FILE_PATH 는 보호된 파일입니다" >&2
+    exit 2
+  fi
+done
+exit 0
+```
+
+### exit code 규칙
+
+| exit code | 의미 |
+|-----------|------|
+| `0` | 통과 (정상 진행) |
+| `2` | 차단 (stderr 메시지가 Claude에게 피드백) |
+| 그 외 | 무시 (경고만 로깅, 진행은 계속) |
+
+### 실전 예시
+
+**1. 파일 저장 후 자동 포맷팅 (PostToolUse)**
+
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path' | xargs npx prettier --write"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**2. macOS 알림 (Notification)**
+
+```json
+{
+  "hooks": {
+    "Notification": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "osascript -e 'display notification \"Claude Code에서 확인이 필요합니다\" with title \"Claude Code\"'"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+**3. 응답 완료 시 검증 (Stop)**
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "prompt",
+            "prompt": "모든 작업이 완료되었는지 확인해. 미완료 시 {\"decision\": \"block\", \"reason\": \"남은 작업 설명\"} 으로 응답해."
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+### 디버깅
+
+- `/hooks` 명령으로 현재 등록된 hooks 확인
+- `Ctrl+O` (verbose 모드)로 hook 실행 로그 확인
 
 ---
 
