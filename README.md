@@ -8,6 +8,7 @@ Claude Code를 쓰다 보면 "이거 매번 같은 말 반복해야 하나?" 싶
 ```
 .claude/
 ├── CLAUDE.md                 # 모든 설정의 시작점
+├── .mcp.json                 # Claude Code용 MCP 서버 설정
 ├── settings.local.json       # 권한 설정
 ├── agents/                   # "너는 OO 전문가야" 역할 부여
 ├── rules/                    # "이 프로젝트에서는 이렇게 해" 규칙
@@ -24,7 +25,7 @@ Claude Code는 대화를 시작할 때 이 파일을 **가장 먼저** 읽는다
 ```markdown
 ## rules
 - 기본규칙은 ./rules/constraints.md 참조
-- 모델참조는 ./rules/model.md 참조
+- 코딩스타일은 ./rules/style.md 참조
 ...
 ```
 
@@ -37,13 +38,13 @@ rules, agents, skills 파일을 아무리 많이 만들어도 여기서 연결�
 
 **"너는 OO 전문가야"** 라고 Claude Code에 역할을 입혀주는 곳이다.
 
-예를 들어 이 프로젝트의 `agent-specialist.md`는 이런 내용이다:
+예를 들어 `agents/backend-specialist.md`에 이런 내용을 적을 수 있다:
 
-> - Strands Agents SDK 전문가로서 설계/구현 지원
-> - 코드 작성 시 반드시 토큰 사용량 로깅
+> - 백엔드 아키텍처 전문가로서 설계/구현 지원
+> - RESTful API 설계 원칙을 항상 준수
 > - 공식 문서를 먼저 검색한 후 코드 작성
 
-이렇게 적어두면 Claude Code가 Strands 관련 작업을 할 때 이 페르소나를 기반으로 답변한다.
+이렇게 적어두면 Claude Code가 해당 영역 작업을 할 때 이 페르소나를 기반으로 답변한다.
 전문 영역이 늘어나면 `agents/` 폴더에 새 파일을 추가하면 된다.
 
 ---
@@ -53,19 +54,14 @@ rules, agents, skills 파일을 아무리 많이 만들어도 여기서 연결�
 **"이 프로젝트에서는 이렇게 코드를 짜"** 라는 규칙을 적는 곳이다.
 Claude Code는 코드를 생성하거나 수정할 때 이 규칙들을 따른다.
 
+예시:
+
 | 파일 | 한 줄 요약 |
 |------|----------|
-| `constraints.md` | Python + Strands SDK 사용, 기본 제약 조건 |
-| `model.md` | 어떤 LLM 모델을 쓸지, API 키는 뭔지 |
-| `python.md` | 폴더 구조, 빌드 방법, 테스트 코드 형태 |
-| `streaming.md` | 채팅 서비스의 SSE 스트리밍 패턴 |
-| `mcp.md` | MCP 서버 연동 방법 |
-| `error-handling.md` | 에러를 어떻게 처리할지 (MaxTokens 등) |
-| `logging.md` | 뭘 로깅하고 뭘 로깅하지 않을지 |
-| `conversation.md` | 대화가 길어질 때 토큰 관리 방법 |
-| `architecture.md` | 캐싱, MCP 풀, 멀티워커 같은 운영 설정 |
-| `multi-agent.md` | 여러 Agent를 조합하는 패턴 (Graph 등) |
-| `session.md` | 세션을 S3에 저장하는 방법 |
+| `constraints.md` | 사용 언어, 프레임워크 등 기본 제약 조건 |
+| `style.md` | 코딩 스타일, 네이밍 컨벤션 |
+| `testing.md` | 테스트 코드 작성 방법, 폴더 구조 |
+| `error-handling.md` | 에러 처리 패턴 |
 
 핵심은 **규칙을 코드가 아닌 자연어로 작성**한다는 것이다.
 "폴더 구조는 이렇게 해", "에러는 이렇게 처리해" 같은 식으로 적으면 Claude Code가 그대로 따라준다.
@@ -77,14 +73,39 @@ Claude Code는 코드를 생성하거나 수정할 때 이 규칙들을 따른�
 **"이 작업은 이 절차대로 진행해"** 라는 가이드를 적는 곳이다.
 대화 중 `/skill-name` 형태로 호출하면 해당 스킬의 절차에 따라 동작한다.
 
+예시:
+
 | 파일 | 어떤 상황에서 쓰나 |
 |------|-----------------|
-| `agent-concurrency.md` | 서버에서 Agent 동시성 문제가 생길 때 → 패턴 제안 |
-| `multi-agent.md` | 여러 Agent를 조합할 때 → Agents as Tools / Graph 패턴 안내 |
+| `deploy.md` | 배포 절차를 순서대로 진행할 때 |
+| `code-review.md` | PR 리뷰를 체크리스트 기반으로 할 때 |
 
 rules와의 차이점:
 - **rules**: 항상 적용되는 규칙 (예: "Python 쓸 때는 venv 사용")
-- **skills**: 특정 상황에서 호출하는 가이드 (예: "동시성 처리 어떻게 할까?")
+- **skills**: 특정 상황에서 호출하는 가이드 (예: "/deploy 로 배포 시작")
+
+---
+
+## .mcp.json - MCP 서버 설정
+
+**"Claude Code가 대화 중에 이 도구들을 쓸 수 있어"** 라고 알려주는 곳이다.
+`.claude/.mcp.json`에 MCP 서버를 등록하면, Claude Code가 해당 도구를 직접 사용할 수 있다.
+
+```json
+{
+  "mcpServers": {
+    "my-server": {
+      "command": "uvx",
+      "args": ["my-mcp-server@latest"],
+      "env": {
+        "API_KEY": "your-api-key"
+      }
+    }
+  }
+}
+```
+
+이렇게 등록하면 Claude Code가 대화 중 해당 MCP 서버의 도구를 호출할 수 있다.
 
 ---
 
@@ -97,13 +118,13 @@ Claude Code가 외부 리소스에 접근할 때 매번 허락을 구하면 번�
 {
   "permissions": {
     "allow": [
-      "WebFetch(domain:strandsagents.com)"
+      "WebFetch(domain:docs.example.com)"
     ]
   }
 }
 ```
 
-위 설정은 "strandsagents.com 문서는 물어보지 말고 바로 읽어"라는 뜻이다.
+위 설정은 "docs.example.com 문서는 물어보지 말고 바로 읽어"라는 뜻이다.
 
 ---
 
